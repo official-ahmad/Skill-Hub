@@ -15,6 +15,10 @@ import {
   Sun,
   X,
   Award,
+  FileText,
+  Pencil,
+  ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import {
   adminLogout,
@@ -1070,37 +1074,55 @@ export default function AdminDashboard({ onExit }) {
                         <div className="admin-actions">
                           <button
                             type="button"
+                            className="activity"
+                            aria-label={`View activity for ${user.name}`}
+                            title="Activity"
                             onClick={() => openActivity(user)}
                           >
-                            Activity
-                          </button>
-                          <button type="button" onClick={() => viewLogs(user)}>
-                            Logs
+                            <Activity size={16} aria-hidden="true" />
                           </button>
                           <button
                             type="button"
+                            aria-label={`View logs for ${user.name}`}
+                            title="Logs"
+                            onClick={() => viewLogs(user)}
+                          >
+                            <FileText size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Edit ${user.name}`}
+                            title="Edit user"
                             onClick={() => openEditUser(user)}
                             disabled={actionLoadingId === user._id}
                           >
-                            Edit
+                            <Pencil size={16} aria-hidden="true" />
                           </button>
                           <button
                             type="button"
+                            aria-label={`${user.isSuspended ? "Activate" : "Suspend"} ${user.name}`}
+                            title={user.isSuspended ? "Activate user" : "Suspend user"}
                             className={
                               user.isSuspended ? "activate" : "suspend"
                             }
                             disabled={actionLoadingId === user._id}
                             onClick={() => suspend(user)}
                           >
-                            {user.isSuspended ? "Activate" : "Suspend"}
+                            {user.isSuspended ? (
+                              <ShieldCheck size={16} aria-hidden="true" />
+                            ) : (
+                              <ShieldAlert size={16} aria-hidden="true" />
+                            )}
                           </button>
                           <button
                             type="button"
                             className="delete"
+                            aria-label={`Delete ${user.name}`}
+                            title="Delete user"
                             disabled={actionLoadingId === user._id}
                             onClick={() => setDeleteUserTarget(user)}
                           >
-                            Delete
+                            <Trash2 size={16} aria-hidden="true" />
                           </button>
                         </div>
                       </td>

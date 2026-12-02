@@ -583,9 +583,11 @@ main.mx-auto.max-w-7xl { width: min(100%, 1440px); padding: 36px 32px 56px; }
 .admin-person > span:first-child { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
 .admin-person img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
 .admin-person > span:last-child { display: grid; }
-.admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.admin-actions button { min-height: 32px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--admin-soft); color: var(--admin-copy); white-space: nowrap; cursor: pointer; transition: all 160ms var(--ease); }
+.admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.admin-actions button { display: inline-grid; width: 34px; min-height: 34px; place-items: center; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--admin-soft); color: var(--admin-copy); cursor: pointer; transition: all 160ms var(--ease); }
 .admin-actions button:hover { border-color: var(--accent); color: var(--admin-strong); }
+.admin-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.admin-actions button:disabled { cursor: not-allowed; opacity: .5; }
 .admin-actions button.suspend, .admin-actions button.delete { color: var(--danger); }
 .admin-actions button.activate { color: var(--success); }
 
@@ -778,8 +780,8 @@ main.mx-auto.max-w-7xl { width: min(100%, 1440px); padding: 36px 32px 56px; }
   .admin-table tr { padding: 12px; border: 1px solid var(--admin-border); border-radius: var(--r-md); background: var(--admin-panel); box-shadow: var(--shadow-sm); }
   .admin-table td { min-height: 36px; padding: 6px 0; border: 0; }
   .admin-table td:last-child { padding-top: 10px; border-top: 1px solid var(--admin-border); }
-  .admin-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .admin-actions button { width: 100%; }
+  .admin-actions { display: flex; flex-wrap: wrap; }
+  .admin-actions button { width: 36px; }
   .admin-import-preview .table-wrap { overflow: visible; }
   .admin-import-preview .admin-table tr { display: grid; }
   .admin-import-preview .admin-table td { min-height: 28px; }
