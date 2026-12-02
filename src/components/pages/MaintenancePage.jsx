@@ -74,7 +74,7 @@ export default function MaintenancePage() {
             title={CONTACT_EMAIL}
             className="mt-1 inline-block font-semibold text-slate-900 underline decoration-indigo-400/60 underline-offset-4 transition hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-100 dark:hover:text-indigo-300"
           >
-            Ahmad Ali
+            Muhammad Ahmad Ali
           </a>
         </footer>
       </section>

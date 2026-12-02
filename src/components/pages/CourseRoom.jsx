@@ -144,6 +144,7 @@ export default function CourseRoom({
   onUpdateProgress,
   onSaveNote,
   onNavigate,
+  onRoomStateChange,
 }) {
   const courseId = String(course?.id ?? course?._id ?? "");
   const rawLessons = Array.isArray(course?.v)
@@ -206,7 +207,9 @@ export default function CourseRoom({
   const [marathonExpiresAt, setMarathonExpiresAt] = useState(null);
   const [marathonSeconds, setMarathonSeconds] = useState(0);
   const [marathonPassed, setMarathonPassed] = useState(false);
+  const [marathonQuestionCount, setMarathonQuestionCount] = useState(0);
   const [marathonStatusLoaded, setMarathonStatusLoaded] = useState(false);
+  const [marathonStatusError, setMarathonStatusError] = useState("");
   const restoredQuiz = useRef(false);
 
   useEffect(() => {
@@ -251,20 +254,19 @@ export default function CourseRoom({
 
   useEffect(() => {
     if (!courseId) return;
+    const roomState = {
+      courseId,
+      index: safeIndex,
+      viewState,
+      attemptId: quizAttemptId,
+    };
     try {
-      localStorage.setItem(
-        "sh_active_course_room",
-        JSON.stringify({
-          courseId,
-          index: safeIndex,
-          viewState,
-          attemptId: quizAttemptId,
-        }),
-      );
+      localStorage.setItem("sh_active_course_room", JSON.stringify(roomState));
     } catch {
       /* localStorage unavailable */
     }
-  }, [courseId, safeIndex, viewState, quizAttemptId]);
+    onRoomStateChange?.(roomState);
+  }, [courseId, safeIndex, viewState, quizAttemptId, onRoomStateChange]);
 
   const shuffle = (items) => {
     const result = [...items];
@@ -384,10 +386,27 @@ export default function CourseRoom({
 
   useEffect(() => {
     if (!courseId || marathonStatusLoaded) return;
+    let active = true;
     getMarathonStatus(courseId)
-      .then((status) => setMarathonPassed(Boolean(status.passed)))
-      .catch(() => {})
-      .finally(() => setMarathonStatusLoaded(true));
+      .then((status) => {
+        if (!active) return;
+        setMarathonPassed(Boolean(status.passed));
+        setMarathonQuestionCount(Number(status.questionCount) || 0);
+        setMarathonStatusError("");
+      })
+      .catch((error) => {
+        if (active) {
+          setMarathonStatusError(
+            getSafeErrorMessage(error, "Could not load the marathon quiz."),
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setMarathonStatusLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [courseId, marathonStatusLoaded]);
 
   useEffect(() => {
@@ -729,14 +748,35 @@ export default function CourseRoom({
           <div className="min-w-0">
             <h2 className="font-semibold text-slate-900 dark:text-white">Course Marathon Quiz</h2>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-              {marathonPassed ? "Passed · You can request your certificate once the course XP requirement is met." : "All lessons are complete. Pass 20 questions with at least 75% to unlock the certificate request."}
+              {marathonPassed
+                ? "Passed · You can request your certificate once the course XP requirement is met."
+                : marathonStatusError
+                  ? marathonStatusError
+                  : !marathonStatusLoaded
+                    ? "Checking available quiz questions..."
+                    : marathonQuestionCount > 0
+                      ? `All lessons are complete. Pass ${marathonQuestionCount} ${
+                          marathonQuestionCount === 1 ? "question" : "questions"
+                        } with at least 75% to unlock the certificate request.`
+                      : "All lessons are complete, but this course has no valid quiz questions yet. Please contact your instructor."}
             </p>
           </div>
           {marathonPassed ? (
             <span className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-emerald-100 px-4 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
               <CircleCheck size={17} /> Passed
             </span>
-          ) : viewState !== "marathon" ? (
+          ) : marathonStatusError ? (
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => {
+                setMarathonStatusError("");
+                setMarathonStatusLoaded(false);
+              }}
+            >
+              Retry
+            </button>
+          ) : marathonStatusLoaded && marathonQuestionCount > 0 && viewState !== "marathon" ? (
             <button className={primary} onClick={() => startMarathon()}>
               {isMarathon ? "Retry Marathon Quiz" : "Start Marathon Quiz"}
               <ArrowRight size={16} />
@@ -790,7 +830,11 @@ export default function CourseRoom({
           {viewState === "no_quiz" && (
             <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 text-center dark:border-slate-800 dark:bg-slate-900">
               <CircleCheck className="mx-auto text-emerald-600" />
-              <h2 className="mt-3 font-semibold">Lesson recorded</h2>
+              <h2 className="mt-3 font-semibold">No quiz for this lesson</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-slate-600 dark:text-slate-300">
+                This lesson has no quiz questions, so your completed video has
+                been recorded.
+              </p>
               <button
                 style={PRIMARY_BUTTON_STYLE}
                 className={`${primary} mt-4`}

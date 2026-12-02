@@ -1658,6 +1658,12 @@ export default function AdminDashboard({ onExit }) {
                 <div>
                   <p className="admin-eyebrow">Learning activity</p>
                   <h2>{activityDrawer.profile?.name || "Student"}</h2>
+                  <p className="activity-user-meta">
+                    {activityDrawer.profile?.email || ""}
+                    {activityDrawer.profile?.studentId
+                      ? ` · Student ID ${activityDrawer.profile.studentId}`
+                      : ""}
+                  </p>
                 </div>
                 <button
                   className="admin-icon-button"
@@ -1703,6 +1709,7 @@ export default function AdminDashboard({ onExit }) {
                       <button
                         className="button-danger"
                         type="button"
+                        disabled={activityDrawer.loading || !activityDrawer.courses?.length}
                         onClick={() => resetCourseProgress()}
                       >
                         Reset all

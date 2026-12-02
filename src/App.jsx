@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import toast from "react-hot-toast";
 import Swal from "sweetalert2";
 import Header from "./components/Header";
@@ -38,6 +38,14 @@ import { getSafeErrorMessage } from "./utils/errorMessage";
 import { getLessonCount } from "./utils/courseUtils";
 
 const validRoomViews = new Set(["watch", "quiz", "marathon", "no_quiz", "result"]);
+const validNavigationTabs = new Set([
+  "home",
+  "courses",
+  "leaderboard",
+  "dash",
+  "profile",
+  "queries",
+]);
 
 function normalizeLesson(lesson) {
   const isTuple = Array.isArray(lesson);
@@ -112,7 +120,6 @@ export default function App() {
   });
   const [isHydrating, setIsHydrating] = useState(() => Boolean(getToken()));
 
-  const [currentTab, setCurrentTab] = useState("home");
   const initialRoom = (() => {
     if (!getToken()) return null;
     try {
@@ -137,12 +144,46 @@ export default function App() {
       return null;
     }
   })();
+  const initialRoomRef = useRef(initialRoom);
+  const savedNavigation = (() => {
+    const saved = window.history.state?.skillhubView;
+    if (!saved || !validNavigationTabs.has(saved.tab)) return null;
+    const courseId =
+      typeof saved.courseId === "string" && saved.courseId.trim()
+        ? saved.courseId
+        : null;
+    const inRoom = Boolean(saved.inCourseRoom && courseId);
+    return {
+      tab: saved.tab,
+      courseId,
+      inCourseRoom: inRoom,
+      room: inRoom && saved.room && typeof saved.room === "object"
+        ? saved.room
+        : null,
+    };
+  })();
+  const initialNavigation = initialRoom
+    ? {
+        tab: "courses",
+        courseId: initialRoom.courseId,
+        inCourseRoom: true,
+        room: initialRoom,
+      }
+    : savedNavigation || {
+        tab: "home",
+        courseId: null,
+        inCourseRoom: false,
+        room: null,
+      };
+  const initialNavigationRef = useRef(initialNavigation);
+  const [currentTab, setCurrentTab] = useState(initialNavigation.tab);
   const [selectedCourseId, setSelectedCourseId] = useState(
-    initialRoom?.courseId || null,
+    initialNavigation.courseId,
   );
   const [inCourseRoom, setInCourseRoom] = useState(
-    Boolean(initialRoom?.courseId),
+    initialNavigation.inCourseRoom,
   );
+  const navigationRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [selectedLevel, setSelectedLevel] = useState("All");
@@ -240,13 +281,14 @@ export default function App() {
         if (!active) return;
         const mapped = items.map(mapCourse).filter(Boolean);
         setCourses(mapped);
-        if (initialRoom?.courseId) {
+        const savedRoom = initialRoomRef.current;
+        if (savedRoom?.courseId) {
           const found = mapped.find(
-            (course) => course.id === initialRoom.courseId,
+            (course) => course.id === savedRoom.courseId,
           );
           if (found) {
             setSelectedCourseId(found.id);
-            setInCourseRoom(Boolean(initialRoom.courseId));
+            setInCourseRoom(true);
             getCourse(found.id)
               .then((course) => {
                 if (!active) return;
@@ -258,13 +300,22 @@ export default function App() {
             setSelectedCourseId(null);
             setInCourseRoom(false);
           }
+        } else if (initialNavigationRef.current.courseId) {
+          getCourse(initialNavigationRef.current.courseId)
+            .then((course) => {
+              if (!active) return;
+              setDetailedCourse(mapCourse(course));
+            })
+            .catch((error) =>
+              toast.error(getSafeErrorMessage(error, "Could not load course")),
+            );
         }
       })
       .catch((error) => console.error("Could not load courses:", getSafeErrorMessage(error)));
     return () => {
       active = false;
     };
-  }, [initialRoom?.courseId]);
+  }, []);
 
   useEffect(() => {
     if (!getToken()) return;
@@ -356,7 +407,7 @@ export default function App() {
       })
       .catch((error) => console.error("Could not refresh leaderboard:", getSafeErrorMessage(error)));
 
-    setCurrentTab("home");
+    navigateTo({ tab: "home" }, { replace: true });
     try {
       const activeRoom = JSON.parse(
         localStorage.getItem("sh_active_course_room") || "null",
@@ -437,8 +488,7 @@ export default function App() {
       localStorage.removeItem("sh_user");
       localStorage.removeItem("sh_profile");
       localStorage.removeItem("sh_active_course_room");
-      setSelectedCourseId(null);
-      setInCourseRoom(false);
+      navigateTo({ tab: "home" }, { replace: true });
       setIsMobileMenuOpen(false);
       setStatusBanner(null);
       toast.success("Logged out successfully");
@@ -471,10 +521,15 @@ export default function App() {
           result.dismiss === Swal.DismissReason.cancel &&
           activeRoom?.courseId
         ) {
-          loadDetailedCourse(activeRoom.courseId).then(() => {
-            setSelectedCourseId(activeRoom.courseId);
-            setInCourseRoom(true);
-          });
+          navigateTo(
+            {
+              tab: "courses",
+              courseId: activeRoom.courseId,
+              inCourseRoom: true,
+              room: activeRoom,
+            },
+            { replace: true },
+          );
         }
       });
       return;
@@ -508,19 +563,20 @@ export default function App() {
 
   const handleNavigate = (tab) => {
     localStorage.removeItem("sh_active_course_room");
-    setCurrentTab(tab);
-    setSelectedCourseId(null);
-    setInCourseRoom(false);
-    setIsMobileMenuOpen(false);
+    navigateTo({ tab });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleBackToCourseDetails = () => {
     localStorage.removeItem("sh_active_course_room");
-    setInCourseRoom(false);
+    goBackWithinApp({
+      tab: "courses",
+      courseId: selectedCourseId,
+      inCourseRoom: false,
+    });
   };
 
-  const loadDetailedCourse = async (courseId) => {
+  const loadDetailedCourse = useCallback(async (courseId) => {
     setDetailedCourse(null);
     try {
       const course = await getCourse(courseId);
@@ -528,20 +584,149 @@ export default function App() {
     } catch (error) {
       toast.error(getSafeErrorMessage(error, "Could not load course"));
     }
+  }, []);
+
+  const navigateTo = (target, { replace = false } = {}) => {
+    const courseId =
+      typeof target.courseId === "string" && target.courseId.trim()
+        ? target.courseId
+        : null;
+    const view = {
+      tab: validNavigationTabs.has(target.tab) ? target.tab : "home",
+      courseId,
+      inCourseRoom: Boolean(target.inCourseRoom && courseId),
+      room: target.room || null,
+    };
+    const currentDepth = Number(
+      window.history.state?.skillhubDepth ?? navigationRef.current?.depth ?? 0,
+    );
+    const depth = replace ? currentDepth : currentDepth + 1;
+    const historyState = {
+      ...(window.history.state || {}),
+      skillhubNavigation: true,
+      skillhubDepth: depth,
+      skillhubView: view,
+    };
+    if (replace) {
+      window.history.replaceState(historyState, "", window.location.href);
+    } else {
+      window.history.pushState(historyState, "", window.location.href);
+    }
+    navigationRef.current = { ...view, depth };
+    setCurrentTab(view.tab);
+    setSelectedCourseId(view.courseId);
+    setInCourseRoom(view.inCourseRoom);
+    setIsMobileMenuOpen(false);
+  };
+
+  const handleRoomStateChange = useCallback((room) => {
+    const state = window.history.state;
+    const view = state?.skillhubView;
+    if (
+      !state?.skillhubNavigation ||
+      !view?.inCourseRoom ||
+      view.courseId !== room.courseId
+    ) return;
+    const nextView = { ...view, room };
+    window.history.replaceState(
+      { ...state, skillhubView: nextView },
+      "",
+      window.location.href,
+    );
+    navigationRef.current = {
+      ...nextView,
+      depth: Number(state.skillhubDepth) || 0,
+    };
+  }, []);
+
+  useEffect(() => {
+    const existing = window.history.state || {};
+    const initialRoute = initialNavigationRef.current;
+    const view = {
+      tab: initialRoute.tab,
+      courseId: initialRoute.courseId,
+      inCourseRoom: initialRoute.inCourseRoom,
+      room: initialRoute.room,
+    };
+    const depth = Number(existing.skillhubDepth) || 0;
+    const initialized = {
+      ...existing,
+      skillhubNavigation: true,
+      skillhubDepth: depth,
+      skillhubView: view,
+    };
+    window.history.replaceState(initialized, "", window.location.href);
+    navigationRef.current = { ...view, depth };
+
+    const handlePopState = (event) => {
+      const savedView = event.state?.skillhubView;
+      if (
+        !event.state?.skillhubNavigation ||
+        !savedView ||
+        !validNavigationTabs.has(savedView.tab)
+      ) return;
+      const courseId =
+        typeof savedView.courseId === "string" && savedView.courseId.trim()
+          ? savedView.courseId
+          : null;
+      const nextView = {
+        tab: savedView.tab,
+        courseId,
+        inCourseRoom: Boolean(savedView.inCourseRoom && courseId),
+        room: savedView.room || null,
+      };
+      if (
+        nextView.inCourseRoom &&
+        nextView.room?.courseId === nextView.courseId
+      ) {
+        localStorage.setItem(
+          "sh_active_course_room",
+          JSON.stringify(nextView.room),
+        );
+      } else {
+        localStorage.removeItem("sh_active_course_room");
+      }
+      navigationRef.current = {
+        ...nextView,
+        depth: Number(event.state.skillhubDepth) || 0,
+      };
+      setCurrentTab(nextView.tab);
+      setSelectedCourseId(nextView.courseId);
+      setInCourseRoom(nextView.inCourseRoom);
+      setIsMobileMenuOpen(false);
+      if (nextView.courseId) loadDetailedCourse(nextView.courseId);
+      else setDetailedCourse(null);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [
+    loadDetailedCourse,
+  ]);
+
+  const goBackWithinApp = (fallback) => {
+    const state = window.history.state;
+    if (
+      state?.skillhubNavigation &&
+      Number(state.skillhubDepth) > 0 &&
+      window.history.state.skillhubView
+    ) {
+      window.history.back();
+      return;
+    }
+    navigateTo(fallback, { replace: true });
   };
 
   const handleSelectCourse = (courseId) => {
     localStorage.removeItem("sh_active_course_room");
-    setSelectedCourseId(courseId);
-    setInCourseRoom(false);
-    setCurrentTab("courses");
+    navigateTo({ tab: "courses" }, { replace: true });
+    navigateTo({ tab: "courses", courseId });
     loadDetailedCourse(courseId);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleStartCourse = (courseId) => {
-    setSelectedCourseId(courseId);
-    setInCourseRoom(true);
+    navigateTo({ tab: "courses", courseId, inCourseRoom: true });
     loadDetailedCourse(courseId);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -665,7 +850,8 @@ export default function App() {
         searchQuery={searchQuery}
         onSearchChange={(q) => {
           setSearchQuery(q);
-          if (currentTab !== "courses") setCurrentTab("courses");
+          if (currentTab !== "courses")
+            navigateTo({ tab: "courses" }, { replace: true });
         }}
         theme={theme}
         onToggleTheme={handleToggleTheme}
@@ -743,13 +929,17 @@ export default function App() {
               onUpdateProgress={handleUpdateProgress}
               onSaveNote={handleSaveNote}
               onNavigate={handleNavigate}
+              onRoomStateChange={handleRoomStateChange}
             />
           ) : (
             <CourseDetail
               course={selectedCourse}
               courses={courses}
               userProgress={userProgress}
-              onBack={() => setSelectedCourseId(null)}
+              onBack={() => {
+                localStorage.removeItem("sh_active_course_room");
+                goBackWithinApp({ tab: "courses" });
+              }}
               onStartCourse={handleStartCourse}
             />
           )
@@ -767,11 +957,11 @@ export default function App() {
                 onNavigate={handleNavigate}
                 onCategorySelect={(cat) => {
                   setSelectedCategory(cat);
-                  setCurrentTab("courses");
+                  navigateTo({ tab: "courses" }, { replace: true });
                 }}
                 onSearchSubmit={(q) => {
                   setSearchQuery(q);
-                  setCurrentTab("courses");
+                  navigateTo({ tab: "courses" }, { replace: true });
                 }}
               />
             )}
