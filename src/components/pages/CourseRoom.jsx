@@ -187,7 +187,7 @@ export default function CourseRoom({
       : initialCount,
   );
   const [viewState, setViewState] = useState(
-    ["quiz", "marathon", "no_quiz"].includes(savedRoom?.viewState)
+    ["quiz", "marathon"].includes(savedRoom?.viewState)
       ? savedRoom.viewState
       : "watch",
   );
@@ -331,12 +331,6 @@ export default function CourseRoom({
   };
 
   const startQuiz = async (resumeAttemptId = "") => {
-    const questions = Array.isArray(currentVideo[2]) ? currentVideo[2] : [];
-    if (!questions.length) {
-      if (completed === safeIndex) onUpdateProgress(courseId, safeIndex + 1);
-      setViewState("no_quiz");
-      return;
-    }
     await loadAttempt("lesson", typeof resumeAttemptId === "string" ? resumeAttemptId : "");
   };
 

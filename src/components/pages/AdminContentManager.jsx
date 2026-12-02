@@ -62,6 +62,45 @@ const blankTechnology = {
   description: "",
   image: "",
 };
+
+function normalizeQuizQuestion(question) {
+  const isTuple = Array.isArray(question);
+  const prompt = isTuple ? question[0] : question?.question;
+  const options = isTuple ? question[1] : question?.options;
+  const correctIndex = isTuple ? question[2] : question?.correctIndex;
+  const normalizedOptions = Array.isArray(options)
+    ? options.map((option) => String(option ?? ""))
+    : [];
+  while (normalizedOptions.length < 2) normalizedOptions.push("");
+  return {
+    question: String(prompt ?? ""),
+    options: normalizedOptions,
+    correctIndex: Number.isInteger(Number(correctIndex))
+      ? Number(correctIndex)
+      : 0,
+  };
+}
+
+function normalizeLessonForEditor(lesson) {
+  if (Array.isArray(lesson)) {
+    return {
+      title: String(lesson[0] || "Lesson"),
+      video: String(lesson[1] || ""),
+      questions: (Array.isArray(lesson[2]) ? lesson[2] : []).map(
+        normalizeQuizQuestion,
+      ),
+    };
+  }
+  return {
+    ...(lesson && typeof lesson === "object" ? lesson : {}),
+    title: String(lesson?.title || "Lesson"),
+    video: String(lesson?.video || ""),
+    questions: (Array.isArray(lesson?.questions) ? lesson.questions : []).map(
+      normalizeQuizQuestion,
+    ),
+  };
+}
+
 const primaryButton =
   "button-primary inline-flex h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold";
 const secondaryButton =
@@ -137,12 +176,30 @@ export default function AdminContentManager() {
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean),
-      lessons: keptLessons || fallbackLessons,
+      lessons: keptLessons?.map(normalizeLessonForEditor) || fallbackLessons,
     };
+    const invalidQuestion = payload.lessons.some((lesson, lessonIndex) =>
+      lesson.questions.some((question, questionIndex) =>
+        !question.question.trim() ||
+        question.options.length < 2 ||
+        question.options.some((option) => !option.trim()) ||
+        !Number.isInteger(question.correctIndex) ||
+        question.correctIndex < 0 ||
+        question.correctIndex >= question.options.length
+          ? { lessonIndex, questionIndex }
+          : false,
+      ),
+    );
+    if (invalidQuestion)
+      return toast.error("Complete each quiz question and mark its correct answer before saving");
     try {
       if (editingCourse) await updateCourse(editingCourse, payload);
       else await createCourse(payload);
-      toast.success(editingCourse ? "Course updated" : "Course created");
+      toast.success(
+        editingCourse
+          ? "Course updated"
+          : "Course created with starter quiz questions",
+      );
       setCourseForm(blankCourse);
       setEditingCourse(null);
       setKeptLessons(null);
@@ -162,7 +219,7 @@ export default function AdminContentManager() {
       const mode = /^PL[\w-]{10,}$/.test(String(firstVideo || "")) ? "playlist" : full.uploadType || "video";
       const lessonUrl = full.videoOrPlaylistUrl || firstVideo || "";
       setEditingCourse(full._id || course._id);
-      setKeptLessons(lessons);
+      setKeptLessons(lessons.map(normalizeLessonForEditor));
       setCourseForm({
         ...blankCourse,
         id: full._id || course._id,
@@ -191,13 +248,63 @@ export default function AdminContentManager() {
     setKeptLessons(null);
   };
 
+  const updateLessonQuestion = (lessonIndex, questionIndex, update) => {
+    setKeptLessons((current) =>
+      current.map((rawLesson, index) => {
+        if (index !== lessonIndex) return rawLesson;
+        const lesson = normalizeLessonForEditor(rawLesson);
+        return {
+          ...lesson,
+          questions: lesson.questions.map((question, itemIndex) =>
+            itemIndex === questionIndex ? { ...question, ...update } : question,
+          ),
+        };
+      }),
+    );
+  };
+
+  const addLessonQuestion = (lessonIndex) => {
+    setKeptLessons((current) =>
+      current.map((rawLesson, index) => {
+        if (index !== lessonIndex) return rawLesson;
+        const lesson = normalizeLessonForEditor(rawLesson);
+        return {
+          ...lesson,
+          questions: [
+            ...lesson.questions,
+            { question: "", options: ["", "", "", ""], correctIndex: 0 },
+          ],
+        };
+      }),
+    );
+  };
+
+  const removeLessonQuestion = (lessonIndex, questionIndex) => {
+    setKeptLessons((current) =>
+      current.map((rawLesson, index) => {
+        if (index !== lessonIndex) return rawLesson;
+        const lesson = normalizeLessonForEditor(rawLesson);
+        return {
+          ...lesson,
+          questions: lesson.questions.filter(
+            (_question, itemIndex) => itemIndex !== questionIndex,
+          ),
+        };
+      }),
+    );
+  };
+
   const handleYouTubeResolve = async () => {
     const parsed = parseYouTubeUrl(courseForm.videoOrPlaylistUrl, courseForm.uploadType);
     if (!parsed.valid) return;
     setResolvingVideo(true);
     try {
       const metadata = await resolveYouTubeCourse(courseForm.videoOrPlaylistUrl, courseForm.uploadType, courseForm.title);
-      setKeptLessons(metadata.lessons?.length ? metadata.lessons : null);
+      setKeptLessons(
+        metadata.lessons?.length
+          ? metadata.lessons.map(normalizeLessonForEditor)
+          : null,
+      );
       setCourseForm((current) => ({
         ...current,
         title: current.title || metadata.suggestedCourseTitle || current.title,
@@ -422,7 +529,7 @@ export default function AdminContentManager() {
           </section>
           <form className="manager-form" onSubmit={saveCourse}>
             <header className="mb-4 flex items-center justify-between gap-3">
-              <div><h2 className="font-semibold">{editingCourse ? "Edit course" : "Create a course"}</h2><p className="mt-1 text-xs text-slate-500">Structured fields only. Existing quiz questions are preserved during metadata edits.</p></div>
+              <div><h2 className="font-semibold">{editingCourse ? "Edit course" : "Create a course"}</h2><p className="mt-1 text-xs text-slate-500">Edit course details and per-lesson quiz questions. Empty lessons receive starter questions that should be reviewed.</p></div>
               {editingCourse && (
                 <button
                   className={secondaryButton}
@@ -548,6 +655,123 @@ export default function AdminContentManager() {
                 I verified this instructor {courseForm.instructorVerified && <VerifiedBadge />}
               </label>
             </div>
+            {keptLessons?.length > 0 && (
+              <section className="manager-wide mt-5 grid gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/60">
+                <header className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-semibold">Lesson quiz questions</h3>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                      Starter questions are generated for empty lessons. Review
+                      or edit them so they match the video.
+                    </p>
+                  </div>
+                </header>
+                {keptLessons.map((rawLesson, lessonIndex) => {
+                  const lesson = normalizeLessonForEditor(rawLesson);
+                  return (
+                    <article
+                      key={`${lessonIndex}-${lesson.video}`}
+                      className="grid gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 sm:p-4"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h4 className="min-w-0 font-medium">
+                          Lesson {lessonIndex + 1}: {lesson.title}
+                        </h4>
+                        <span className="text-xs text-slate-500">
+                          {lesson.questions.length} question
+                          {lesson.questions.length === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                      {lesson.questions.map((question, questionIndex) => (
+                        <fieldset
+                          key={questionIndex}
+                          className="grid min-w-0 gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"
+                        >
+                          <legend className="px-1 text-xs font-semibold text-slate-500">
+                            Question {questionIndex + 1}
+                          </legend>
+                          <label className="grid gap-1.5 text-sm font-medium">
+                            Prompt
+                            <textarea
+                              required
+                              maxLength={2000}
+                              rows={2}
+                              value={question.question}
+                              onChange={(event) =>
+                                updateLessonQuestion(lessonIndex, questionIndex, {
+                                  question: event.target.value,
+                                })
+                              }
+                              className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal text-slate-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                            />
+                          </label>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {question.options.map((option, optionIndex) => (
+                              <label
+                                key={optionIndex}
+                                className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700"
+                              >
+                                <input
+                                  type="radio"
+                                  name={`correct-${lessonIndex}-${questionIndex}`}
+                                  aria-label={`Mark option ${optionIndex + 1} as correct`}
+                                  checked={question.correctIndex === optionIndex}
+                                  onChange={() =>
+                                    updateLessonQuestion(
+                                      lessonIndex,
+                                      questionIndex,
+                                      { correctIndex: optionIndex },
+                                    )
+                                  }
+                                  className="accent-teal-600"
+                                />
+                                <input
+                                  required
+                                  maxLength={500}
+                                  value={option}
+                                  aria-label={`Question ${questionIndex + 1}, option ${optionIndex + 1}`}
+                                  onChange={(event) =>
+                                    updateLessonQuestion(
+                                      lessonIndex,
+                                      questionIndex,
+                                      {
+                                        options: question.options.map(
+                                          (value, currentIndex) =>
+                                            currentIndex === optionIndex
+                                              ? event.target.value
+                                              : value,
+                                        ),
+                                      },
+                                    )
+                                  }
+                                  className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            className="inline-flex min-h-9 items-center gap-2 justify-self-start rounded-lg px-2 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                            onClick={() =>
+                              removeLessonQuestion(lessonIndex, questionIndex)
+                            }
+                          >
+                            <Trash2 size={15} /> Remove question
+                          </button>
+                        </fieldset>
+                      ))}
+                      <button
+                        type="button"
+                        className={secondaryButton}
+                        onClick={() => addLessonQuestion(lessonIndex)}
+                      >
+                        <Plus size={15} /> Add question
+                      </button>
+                    </article>
+                  );
+                })}
+              </section>
+            )}
             <button className={primaryButton} type="submit" disabled={resolvingVideo || resolvingInstructor}>
               <Plus size={16} />{" "}
               {editingCourse ? "Save course" : "Create course"}
