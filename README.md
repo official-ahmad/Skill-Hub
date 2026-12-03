@@ -106,8 +106,8 @@ Contributions are welcome!
 
 Thanks to everyone who has contributed to SkillHub:
 
-- **Muhammad Ahmad Ali** – [@official-ahmad](https://github.com/official-ahmad)
--
+- **Ahmad.(Author)** – [@official-ahmad](https://github.com/official-ahmad)
+- **Muhammad Ahmad Ali** – [@beingahmadali](https://github.com/beingahmadali)
 
 ## Author
 
