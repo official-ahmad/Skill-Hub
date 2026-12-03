@@ -102,6 +102,13 @@ Contributions are welcome!
 4. Push to the branch: `git push origin feature/your-feature`
 5. Open a Pull Request
 
+## Contributors
+
+Thanks to everyone who has contributed to SkillHub:
+
+- **Muhammad Ahmad Ali** – [@official-ahmad](https://github.com/official-ahmad)
+-
+
 ## Author
 
 **Muhammad Ahmad Ali** – BSSE, Air University Islamabad
