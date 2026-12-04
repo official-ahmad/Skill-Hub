@@ -47,6 +47,10 @@ import Swal from "sweetalert2";
 import * as XLSX from "xlsx";
 import AdminContentManager from "./AdminContentManager";
 import { getSafeErrorMessage } from "../../utils/errorMessage";
+import {
+  isOfficialStudentEmail,
+  OFFICIAL_STUDENT_EMAIL_ERROR,
+} from "../../utils/authEmail";
 
 /* Must match the key your main app uses for its theme toggle. */
 const THEME_KEY = "theme";
@@ -164,6 +168,7 @@ function UserFields({ values, onChange, passwordLabel, passwordRequired }) {
           required
           type="email"
           maxLength={254}
+          placeholder="name@students.au.edu.pk"
           value={values.email}
           onChange={(e) => onChange({ email: e.target.value })}
         />
@@ -484,9 +489,15 @@ export default function AdminDashboard({ onExit }) {
             studentId: email.split("@")[0].replace(/[^a-z0-9-]/gi, ""),
             className: String(row.className || "").trim(),
             accountType,
+            reason: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+              ? "Invalid email address"
+              : !isOfficialStudentEmail(email)
+                ? OFFICIAL_STUDENT_EMAIL_ERROR
+                : "",
             valid:
               Boolean(String(row.name || "").trim()) &&
               /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+              isOfficialStudentEmail(email) &&
               ["student", "instructor", "staff", "guest"].includes(accountType),
           };
         }),
@@ -522,7 +533,7 @@ export default function AdminDashboard({ onExit }) {
     const sheet = XLSX.utils.json_to_sheet([
       {
         name: "Example Student",
-        email: "student@gmail.com",
+        email: "student@students.au.edu.pk",
         studentId: "2600000",
         className: "BSSE - Evening",
         accountType: "student",
@@ -653,6 +664,10 @@ export default function AdminDashboard({ onExit }) {
 
   const createUser = async (event) => {
     event.preventDefault();
+    if (!isOfficialStudentEmail(createUserForm.email)) {
+      toast.error(OFFICIAL_STUDENT_EMAIL_ERROR);
+      return;
+    }
     setLoading(true);
     try {
       const result = await createAdminUser(createUserForm);
@@ -685,6 +700,10 @@ export default function AdminDashboard({ onExit }) {
 
   const saveEditUser = async (event) => {
     event.preventDefault();
+    if (!isOfficialStudentEmail(editUser.email)) {
+      toast.error(OFFICIAL_STUDENT_EMAIL_ERROR);
+      return;
+    }
     setLoading(true);
     setActionLoadingId(editUser.id);
     try {
@@ -1415,6 +1434,7 @@ export default function AdminDashboard({ onExit }) {
                               className={
                                 row.valid ? "status-active" : "status-suspended"
                               }
+                              title={row.reason || "Unsupported account type"}
                             >
                               {row.valid ? "Valid" : "Invalid"}
                             </span>

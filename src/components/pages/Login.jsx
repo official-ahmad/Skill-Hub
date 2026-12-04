@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { GoogleLogin } from "@react-oauth/google";
+import { GoogleLogin, googleLogout } from "@react-oauth/google";
 import { Moon, Sun, Shield, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { adminLogin, apiLogin } from "../../api";
 import { getSafeErrorMessage } from "../../utils/errorMessage";
+import {
+  getGoogleCredentialEmail,
+  isOfficialStudentEmail,
+  OFFICIAL_STUDENT_EMAIL_ERROR,
+} from "../../utils/authEmail";
 
 /* Decorative weekly grid shown on the left. Purely visual (aria-hidden). */
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
@@ -129,6 +134,11 @@ export default function Login({ onLoginSuccess, theme, onToggleTheme }) {
         throw new Error(
           "Google did not return an ID token. Check the configured OAuth client ID.",
         );
+      const email = getGoogleCredentialEmail(response.credential);
+      if (email && !isOfficialStudentEmail(email)) {
+        googleLogout();
+        throw new Error(OFFICIAL_STUDENT_EMAIL_ERROR);
+      }
       const result = await apiLogin(response.credential);
       onLoginSuccess(result.token, result.user);
       toast.success("Signed in successfully");
@@ -247,13 +257,15 @@ export default function Login({ onLoginSuccess, theme, onToggleTheme }) {
           >
             <h2 className="sh-display text-2xl font-bold">Sign in</h2>
             <p className="mt-1.5 text-sm" style={{ color: "var(--muted)" }}>
-              Use the Google account your administrator added.
+              Use your official university Google account
+              {" "}(@students.au.edu.pk).
             </p>
 
             <div ref={googleBoxRef} className="mt-6 flex justify-center w-full">
               <GoogleLogin
                 onSuccess={handleGoogleLogin}
                 onError={() => setError("Google sign-in failed. Try again.")}
+                hosted_domain="students.au.edu.pk"
                 text="continue_with"
                 shape="rectangular"
                 theme={isLight ? "outline" : "filled_black"}
