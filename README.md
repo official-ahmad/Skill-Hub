@@ -108,6 +108,7 @@ Thanks to everyone who has contributed to SkillHub:
 
 - **Ahmad.(Author)** – [@official-ahmad](https://github.com/official-ahmad)
 - **Muhammad Ahmad Ali** – [@beingahmadali](https://github.com/beingahmadali)
+- **Huzaifa Sajjad** – [@HuzaifaSajjad588](https://github.com/HuzaifaSajjad588)
 
 ## Author
 
